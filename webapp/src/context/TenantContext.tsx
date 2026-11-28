@@ -22,6 +22,9 @@ interface TenantContextType {
     grupoNoContexto: string | null;
 }
 
+/** Espelha GRUPO_PRIORIDADE de webapi/src/auth/institution-role.util.ts. */
+const GRUPO_PRIORIDADE = ["ADMIN", "GESTOR", "OPERACAO"];
+
 const TenantContext = createContext<TenantContextType>({} as TenantContextType);
 
 export function TenantProvider({ children }: { children: React.ReactNode }) {
@@ -96,8 +99,14 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
         if (isGlobal) {
             return user.acessos.find((a) => a.grupo === "SUPER_ROOT" || a.grupo === "SUPER_ADMIN")?.grupo ?? null;
         }
-        const match = user.acessos.find((a) => a.instituicaoId === codigoInstituicao);
-        return match?.grupo ?? null;
+        // Mais de um grupo na mesma instituição: vale o de maior privilégio (igual à API).
+        const rank = (g: string) => {
+            const i = GRUPO_PRIORIDADE.indexOf(g);
+            return i === -1 ? GRUPO_PRIORIDADE.length : i;
+        };
+        const doInst = user.acessos.filter((a) => a.instituicaoId === codigoInstituicao);
+        if (doInst.length === 0) return null;
+        return doInst.reduce((a, b) => (rank(b.grupo) < rank(a.grupo) ? b : a)).grupo;
     })();
 
     return (

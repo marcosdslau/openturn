@@ -5,6 +5,13 @@ const GLOBAL_GRUPOS: string[] = [
   GrupoAcesso.SUPER_ADMIN,
 ];
 
+/** Ordem de privilégio dos grupos por instituição (espelhada em webapp TenantContext). */
+export const GRUPO_PRIORIDADE: string[] = [
+  GrupoAcesso.ADMIN,
+  GrupoAcesso.GESTOR,
+  GrupoAcesso.OPERACAO,
+];
+
 export function isGlobalAcessoUser(
   user: { acessos?: { grupo: string }[] } | undefined,
 ): boolean {
@@ -17,11 +24,17 @@ export function institutionGrupoForUser(
     | undefined,
   instituicaoCodigo: number,
 ): GrupoAcesso | null {
-  const match = user?.acessos?.find(
+  const doInst = (user?.acessos ?? []).filter(
     (a) => a.instituicaoId === instituicaoCodigo,
   );
-  if (!match) return null;
-  return match.grupo as GrupoAcesso;
+  if (doInst.length === 0) return null;
+  // Mais de um grupo na mesma instituição: vale o de maior privilégio (igual ao front).
+  const rank = (g: string) => {
+    const i = GRUPO_PRIORIDADE.indexOf(g);
+    return i === -1 ? GRUPO_PRIORIDADE.length : i;
+  };
+  return doInst.reduce((a, b) => (rank(b.grupo) < rank(a.grupo) ? b : a))
+    .grupo as GrupoAcesso;
 }
 
 export function parseInstituicaoCodigoFromRequest(
