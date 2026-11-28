@@ -33,6 +33,24 @@ export interface JwtPayload {
   activeScope: AcessoScope | null;
 }
 
+type AcessoRow = {
+  grupo: string;
+  CLICodigo: number | null;
+  INSInstituicaoCodigo: number | null;
+  cliente?: { CLINome: string } | null;
+  instituicao?: { INSNome: string } | null;
+};
+
+function toAcessoScopes(rows: AcessoRow[]): AcessoScope[] {
+  return rows.map((a) => ({
+    grupo: a.grupo,
+    clienteId: a.CLICodigo,
+    clienteNome: a.cliente?.CLINome,
+    instituicaoId: a.INSInstituicaoCodigo,
+    instituicaoNome: a.instituicao?.INSNome,
+  }));
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -66,13 +84,7 @@ export class AuthService {
       throw new UnauthorizedException('Credenciais inválidas');
     }
 
-    const acessos: AcessoScope[] = usuario.acessos.map((a) => ({
-      grupo: a.grupo,
-      clienteId: a.CLICodigo,
-      clienteNome: a.cliente?.CLINome,
-      instituicaoId: a.INSInstituicaoCodigo,
-      instituicaoNome: a.instituicao?.INSNome,
-    }));
+    const acessos = toAcessoScopes(usuario.acessos);
 
     // Default: first scope as active
     const activeScope = acessos.length > 0 ? acessos[0] : null;
@@ -97,6 +109,17 @@ export class AuthService {
     };
   }
 
+  /** Acessos atuais do usuário no banco (null se o usuário não existe). */
+  async loadAcessos(userId: number): Promise<AcessoScope[] | null> {
+    const usuario = await this.prisma.uSRUsuario.findUnique({
+      where: { USRCodigo: userId },
+      select: {
+        acessos: { include: { cliente: true, instituicao: true } },
+      },
+    });
+    return usuario ? toAcessoScopes(usuario.acessos) : null;
+  }
+
   async switchContext(userId: number, dto: SwitchContextDto) {
     const usuario = await this.prisma.uSRUsuario.findUnique({
       where: { USRCodigo: userId },
@@ -111,13 +134,7 @@ export class AuthService {
       throw new UnauthorizedException('Usuário não encontrado');
     }
 
-    const acessos: AcessoScope[] = usuario.acessos.map((a) => ({
-      grupo: a.grupo,
-      clienteId: a.CLICodigo,
-      clienteNome: a.cliente?.CLINome,
-      instituicaoId: a.INSInstituicaoCodigo,
-      instituicaoNome: a.instituicao?.INSNome,
-    }));
+    const acessos = toAcessoScopes(usuario.acessos);
 
     // Check if user is global (SUPER_ROOT or SUPER_ADMIN)
     const isGlobal = acessos.some(

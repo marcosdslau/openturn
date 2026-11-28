@@ -10,11 +10,13 @@ import InputField from "@/components/form/input/InputField";
 import Select from "@/components/form/Select";
 import Switch from "@/components/form/switch/Switch";
 import Button from "@/components/ui/button/Button";
-import { PlusIcon, TrashBinIcon, EyeIcon, EyeCloseIcon, ChevronDownIcon } from "@/icons";
+import { PlusIcon, TrashBinIcon, EyeIcon, EyeCloseIcon } from "@/icons";
 import Alert from "@/components/ui/alert/Alert";
 import LimiarFacialSlider from "@/components/form/LimiarFacialSlider";
 import { CronBuilder } from "@/components/rotinas/CronBuilder";
 import AglutinacaoRegistrosCard from "@/components/registro-diario/AglutinacaoRegistrosCard";
+import PessoaInstituicaoAsyncMultiSelect from "@/components/form/PessoaInstituicaoAsyncMultiSelect";
+import SearchableMultiSelect from "@/components/form/SearchableMultiSelect";
 import type { TipoAglutinacaoRegistro, PeriodoRegistro } from "@/components/registro-diario/aglutinacao-types";
 
 interface ConnectorStatus {
@@ -51,6 +53,11 @@ interface CursoImplantacaoItem {
     CIMCurso: string;
     CIMSerie: string;
     CIMTurma: string;
+}
+
+interface ExcecaoEnvioFrequencia {
+    turmas: { curso: string; serie: string; turma: string }[];
+    pessoas: { PESCodigo: number; PESNome: string }[];
 }
 
 interface TurmaOpcao {
@@ -134,7 +141,14 @@ export default function InstitutionERPPage() {
     const [insDataGoLive, setInsDataGoLive] = useState("");
     const [turmasSelecionadas, setTurmasSelecionadas] = useState<Set<string>>(new Set());
     const [turmasDisponiveis, setTurmasDisponiveis] = useState<TurmaOpcao[]>([]);
-    const [turmasExpandido, setTurmasExpandido] = useState(false);
+    // Seleção como foi salva: define quem fica no topo da lista (não reordena enquanto marca).
+    const [turmasImplSalvas, setTurmasImplSalvas] = useState<Set<string>>(new Set());
+
+    // Exceções de envio de frequência (qualquer ERP)
+    const [excTurmas, setExcTurmas] = useState<Set<string>>(new Set());
+    const [excTurmasSalvas, setExcTurmasSalvas] = useState<Set<string>>(new Set());
+    const [excPessoas, setExcPessoas] = useState<number[]>([]);
+    const [excPessoasNomes, setExcPessoasNomes] = useState<Record<number, string>>({});
 
     // Aglutinação de registros diários
     const [aglutinacaoTipo, setAglutinacaoTipo] = useState<TipoAglutinacaoRegistro>("entrada_saida");
@@ -150,7 +164,7 @@ export default function InstitutionERPPage() {
     const loadData = useCallback(async () => {
         setLoading(true);
         try {
-            const [instRes, configRes, connStatus, rotinasRes, periodosRes, cimListRes, cimOpcoesRes] = await Promise.all([
+            const [instRes, configRes, connStatus, rotinasRes, periodosRes, cimListRes, cimOpcoesRes, excRes] = await Promise.all([
                 apiGet<
                     Instituicao & { INSLogsAutoExcluir: boolean; INSLogsDiasRetencao: number }
                 >(`/instituicoes/${id}`),
@@ -160,6 +174,7 @@ export default function InstitutionERPPage() {
                 apiGet<PeriodoRegistro[]>(`/instituicao/${id}/periodos-registro`).catch(() => []),
                 apiGet<CursoImplantacaoItem[]>(`/instituicao/${id}/cursos-implantacao`).catch(() => []),
                 apiGet<TurmaOpcao[]>(`/instituicao/${id}/cursos-implantacao/opcoes`).catch(() => []),
+                apiGet<ExcecaoEnvioFrequencia>(`/instituicao/${id}/excecao-envio-frequencia`).catch(() => null),
             ]);
             setConnector(connStatus);
 
@@ -197,14 +212,19 @@ export default function InstitutionERPPage() {
                     ? new Date(instRes.INSDataGoLive).toISOString().slice(0, 10)
                     : new Date().toISOString().slice(0, 10),
             );
-            setTurmasSelecionadas(
-                new Set(
-                    (Array.isArray(cimListRes) ? cimListRes : []).map(
-                        (c) => `${c.CIMCurso}|${c.CIMSerie}|${c.CIMTurma}`,
-                    ),
+            const implSalvas = new Set(
+                (Array.isArray(cimListRes) ? cimListRes : []).map(
+                    (c) => `${c.CIMCurso}|${c.CIMSerie}|${c.CIMTurma}`,
                 ),
             );
+            setTurmasSelecionadas(implSalvas);
+            setTurmasImplSalvas(implSalvas);
             setTurmasDisponiveis(Array.isArray(cimOpcoesRes) ? cimOpcoesRes : []);
+            const excSalvas = new Set((excRes?.turmas ?? []).map((t) => `${t.curso}|${t.serie}|${t.turma}`));
+            setExcTurmas(excSalvas);
+            setExcTurmasSalvas(excSalvas);
+            setExcPessoas((excRes?.pessoas ?? []).map((p) => p.PESCodigo));
+            setExcPessoasNomes(Object.fromEntries((excRes?.pessoas ?? []).map((p) => [p.PESCodigo, p.PESNome])));
             setAglutinacaoTipo(((instRes as any).INSAglutinacaoRegistros as TipoAglutinacaoRegistro) ?? "entrada_saida");
             setAglutinacaoAutoCompletePeriodo(!!(instRes as any).INSAglutinacaoAutoCompletePeriodo);
             setPeriodos(Array.isArray(periodosRes) ? periodosRes : []);
@@ -250,13 +270,13 @@ export default function InstitutionERPPage() {
         setHeaders(next);
     };
 
-    const toggleTurma = (key: string) => {
-        setTurmasSelecionadas((prev) => {
-            const next = new Set(prev);
-            if (next.has(key)) next.delete(key);
-            else next.add(key);
-            return next;
-        });
+    // Turmas salvas primeiro; dentro de cada grupo mantém a ordem alfabética da API.
+    const turmaOptions = (salvas: Set<string>) => {
+        const opts = turmasDisponiveis.map((t) => ({
+            value: `${t.curso}|${t.serie}|${t.turma}`,
+            label: `${t.curso} — ${t.serie} — ${t.turma} (${t.alunosAtivos} alunos)`,
+        }));
+        return [...opts.filter((o) => salvas.has(o.value)), ...opts.filter((o) => !salvas.has(o.value))];
     };
 
     const handleSave = async (e: React.FormEvent) => {
@@ -323,7 +343,17 @@ export default function InstitutionERPPage() {
                 }),
             });
 
-            await Promise.all([erpPromise, instPromise, cimPromise]);
+            const excPromise = apiPut(`/instituicao/${id}/excecao-envio-frequencia`, {
+                turmas: [...excTurmas].map((key) => {
+                    const [curso, serie, turma] = key.split("|");
+                    return { curso, serie, turma };
+                }),
+                pessoas: excPessoas,
+            });
+
+            await Promise.all([erpPromise, instPromise, cimPromise, excPromise]);
+            setTurmasImplSalvas(new Set(turmasSelecionadas));
+            setExcTurmasSalvas(new Set(excTurmas));
 
             setSuccess(true);
             setTimeout(() => setSuccess(false), 3000);
@@ -812,57 +842,41 @@ export default function InstitutionERPPage() {
                             </p>
                         </div>
 
-                        <div className={!insImplantacao ? "opacity-50 pointer-events-none" : ""}>
-                            <div className="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
-                                <button
-                                    type="button"
-                                    onClick={() => setTurmasExpandido((v) => !v)}
-                                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left"
-                                >
-                                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                                        Turmas{" "}
-                                        {turmasSelecionadas.size > 0
-                                            ? `(${turmasSelecionadas.size} selecionada${turmasSelecionadas.size > 1 ? "s" : ""})`
-                                            : "(nenhuma selecionada)"}
-                                    </span>
-                                    <ChevronDownIcon
-                                        className={`h-5 w-5 shrink-0 text-gray-400 transition-transform duration-200 ${
-                                            turmasExpandido ? "rotate-180" : ""
-                                        }`}
-                                    />
-                                </button>
+                        <SearchableMultiSelect
+                            label="Turmas pioneiras"
+                            placeholder="Nenhuma turma selecionada"
+                            options={turmaOptions(turmasImplSalvas)}
+                            value={[...turmasSelecionadas]}
+                            onChange={(ids) => setTurmasSelecionadas(new Set(ids))}
+                            disabled={!insImplantacao}
+                            maxChipsPreview={3}
+                        />
+                    </div>
+                </ComponentCard>
 
-                                {turmasExpandido && (
-                                    <div className="border-t border-gray-200 p-3 dark:border-gray-700">
-                                        {turmasDisponiveis.length === 0 ? (
-                                            <p className="text-sm text-gray-400 italic">
-                                                Nenhuma turma encontrada nas matrículas desta instituição.
-                                            </p>
-                                        ) : (
-                                            <div className="space-y-1 max-h-96 overflow-y-auto">
-                                                {turmasDisponiveis.map((t) => {
-                                                    const key = `${t.curso}|${t.serie}|${t.turma}`;
-                                                    return (
-                                                        <label key={key} className="flex items-center gap-3 py-1 cursor-pointer">
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={turmasSelecionadas.has(key)}
-                                                                onChange={() => toggleTurma(key)}
-                                                                className="h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
-                                                            />
-                                                            <span className="text-sm text-gray-700 dark:text-gray-300">
-                                                                {t.curso} — {t.serie} — {t.turma}
-                                                            </span>
-                                                            <span className="text-xs text-gray-400">({t.alunosAtivos} alunos ativos)</span>
-                                                        </label>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        </div>
+                {/* Exceções de envio de frequência (qualquer ERP) */}
+                <ComponentCard
+                    title="Exceções de envio de frequência"
+                    desc="Turmas e alunos desta lista nunca são enviados ao ERP (rotina automática e lançamento manual). As passagens continuam sendo registradas normalmente."
+                >
+                    <div className="space-y-4">
+                        <SearchableMultiSelect
+                            label="Turmas excluídas"
+                            placeholder="Nenhuma turma na exceção"
+                            options={turmaOptions(excTurmasSalvas)}
+                            value={[...excTurmas]}
+                            onChange={(ids) => setExcTurmas(new Set(ids))}
+                            maxChipsPreview={3}
+                        />
+
+                        <PessoaInstituicaoAsyncMultiSelect
+                            instituicaoCodigo={Number(id)}
+                            value={excPessoas}
+                            onChange={setExcPessoas}
+                            nomesIniciais={excPessoasNomes}
+                            label="Alunos"
+                            placeholder="Nenhum aluno na exceção"
+                        />
                     </div>
                 </ComponentCard>
 

@@ -129,6 +129,8 @@ model INSInstituicao {
   notificacoes                      NOTNotificacao[]
   fotoOtps                          PESFotoOtp[]
   cursosImplantacao                 CIMCursosImplantacao[]
+  cursosExcecaoFrequencia           CEXCursosExcecaoFrequencia[]
+  pessoasExcecaoFrequencia          PEXPessoaExcecaoFrequencia[]
   turmas                            TRMTurma[]
   turmasEquipamentos                TEQTurmaEquipamento[]
   areas                             AREArea[]
@@ -143,7 +145,7 @@ model INSInstituicao {
 }
 
 model PESPessoa {
-  PESCodigo            Int                        @id @default(autoincrement())
+  PESCodigo            Int                          @id @default(autoincrement())
   PESIdExterno         String?
   PESNome              String
   PESNomeSocial        String?
@@ -157,22 +159,23 @@ model PESPessoa {
   PESGrupo             String?
   PESCartaoTag         String?
   PESTemplates         Json?
-  PESAtivo             Boolean                    @default(true)
-  PESLimiarFacial      Int                        @default(680)
-  PESGemeo             Boolean                    @default(false)
+  PESAtivo             Boolean                      @default(true)
+  PESLimiarFacial      Int                          @default(680)
+  PESGemeo             Boolean                      @default(false)
   INSInstituicaoCodigo Int
-  instituicao          INSInstituicao             @relation(fields: [INSInstituicaoCodigo], references: [INSCodigo])
-  createdAt            DateTime                   @default(now())
-  updatedAt            DateTime                   @updatedAt
+  instituicao          INSInstituicao               @relation(fields: [INSInstituicaoCodigo], references: [INSCodigo])
+  createdAt            DateTime                     @default(now())
+  updatedAt            DateTime                     @updatedAt
   deletedAt            DateTime?
   matriculas           MATMatricula[]
   passagens            REGRegistroPassagem[]
   registrosDiarios     RPDRegistrosDiarios[]
   mapeamentos          PESEquipamentoMapeamento[]
   fotoOtps             PESFotoOtp[]
+  excecoesFrequencia   PEXPessoaExcecaoFrequencia[]
   /// Turma efetiva (desempate aplicado) para controle de acesso. Preenchido pela rotina de vínculo.
   PESTRMCodigo         Int?
-  turmaEfetiva         TRMTurma?                  @relation(fields: [PESTRMCodigo], references: [TRMCodigo], onDelete: SetNull)
+  turmaEfetiva         TRMTurma?                    @relation(fields: [PESTRMCodigo], references: [TRMCodigo], onDelete: SetNull)
   /// Nome do perfil de horário da turma efetiva. Vale só nos equipamentos do escopo da turma.
   /// Existe para mover updatedAt quando o perfil muda — é o sinal que a rotina de enfileiramento usa.
   PESGrupoHorario      String?
@@ -228,6 +231,33 @@ model CIMCursosImplantacao {
   createdAt            DateTime       @default(now())
 
   @@unique([INSInstituicaoCodigo, CIMCurso, CIMSerie, CIMTurma])
+  @@index([INSInstituicaoCodigo])
+}
+
+/// Turmas que nunca têm frequência enviada ao ERP (qualquer ERP; rotina automática e lançamento manual).
+model CEXCursosExcecaoFrequencia {
+  CEXCodigo            Int            @id @default(autoincrement())
+  INSInstituicaoCodigo Int
+  instituicao          INSInstituicao @relation(fields: [INSInstituicaoCodigo], references: [INSCodigo], onDelete: Cascade)
+  CEXCurso             String
+  CEXSerie             String
+  CEXTurma             String
+  createdAt            DateTime       @default(now())
+
+  @@unique([INSInstituicaoCodigo, CEXCurso, CEXSerie, CEXTurma])
+  @@index([INSInstituicaoCodigo])
+}
+
+/// Pessoas que nunca têm frequência enviada ao ERP (qualquer ERP; rotina automática e lançamento manual).
+model PEXPessoaExcecaoFrequencia {
+  PEXCodigo            Int            @id @default(autoincrement())
+  INSInstituicaoCodigo Int
+  instituicao          INSInstituicao @relation(fields: [INSInstituicaoCodigo], references: [INSCodigo], onDelete: Cascade)
+  PESCodigo            Int
+  pessoa               PESPessoa      @relation(fields: [PESCodigo], references: [PESCodigo], onDelete: Cascade)
+  createdAt            DateTime       @default(now())
+
+  @@unique([INSInstituicaoCodigo, PESCodigo])
   @@index([INSInstituicaoCodigo])
 }
 
