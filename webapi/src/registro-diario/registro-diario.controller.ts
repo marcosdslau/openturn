@@ -189,6 +189,12 @@ export class RegistroDiarioController {
   // Gennera
   // ---------------------------------------------------------------------------
 
+  @Get('erp-sistema')
+  @RequirePermission('registroDiario', 'execute')
+  getErpSistema(@Param('instituicaoCodigo', ParseIntPipe) instituicaoCodigo: number) {
+    return this.genneraService.getErpSistema(instituicaoCodigo);
+  }
+
   @Post('gennera/lancamento')
   @RequirePermission('registroDiario', 'execute')
   async iniciarLancamento(
