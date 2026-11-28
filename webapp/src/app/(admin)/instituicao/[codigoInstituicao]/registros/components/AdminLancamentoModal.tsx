@@ -12,8 +12,7 @@ import PessoaInstituicaoAsyncMultiSelect from "@/components/form/PessoaInstituic
 import SearchableMultiSelect from "@/components/form/SearchableMultiSelect";
 
 interface ERPConfig {
-    ERPSistema: string;
-    ERPUrlBase: string | null;
+    ERPSistema: string | null;
 }
 
 interface JobStatus {
@@ -69,7 +68,7 @@ export default function AdminLancamentoModal({ onClose }: Props) {
             if (!codigoInstituicao) return;
             try {
                 const [erp, filtro] = await Promise.all([
-                    apiGet<ERPConfig | null>(`/instituicoes/${codigoInstituicao}/erp-config`).catch(() => null),
+                    apiGet<ERPConfig>(`/instituicao/${codigoInstituicao}/registro-diario/erp-sistema`).catch(() => null),
                     apiGet<OpcoesFiltro>(`/instituicao/${codigoInstituicao}/matricula/opcoes-filtro`).catch(() => ({ cursos: [], series: [], turmas: [] })),
                 ]);
                 setErpConfig(erp);

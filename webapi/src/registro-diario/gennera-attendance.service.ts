@@ -39,6 +39,15 @@ export class GenneraAttendanceService {
     return `gennera:job:${jobId}`;
   }
 
+  /** Só o nome do ERP (sem token/config), para a UI decidir se libera o lançamento. */
+  async getErpSistema(instituicaoCodigo: number): Promise<{ ERPSistema: string | null }> {
+    const erp = await this.prisma.eRPConfiguracao.findFirst({
+      where: { INSInstituicaoCodigo: instituicaoCodigo },
+      select: { ERPSistema: true },
+    });
+    return { ERPSistema: erp?.ERPSistema ?? null };
+  }
+
   async getJobStatus(jobId: string): Promise<GenneraJobStatus | null> {
     if (!this.redis) return null;
     const raw = await this.redis.get(this.jobKey(jobId));
