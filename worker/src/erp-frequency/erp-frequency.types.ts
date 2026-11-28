@@ -20,6 +20,12 @@ export interface ImplantacaoFiltro {
    * turmas (`combinacoes`) vale.
    */
   dataGoLive: Date;
+  /**
+   * PESCodigo que nunca são enviados ao ERP (exceções de envio de frequência:
+   * pessoas + alunos das turmas excluídas). Vale com ou sem implantação, para
+   * qualquer ERP — o provider só precisa aplicar com `pessoaCodigoWhere`.
+   */
+  excluidos: number[];
 }
 
 export interface ErpFrequencyProvider {

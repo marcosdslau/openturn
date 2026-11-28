@@ -41,6 +41,8 @@ export interface PessoaInstituicaoAsyncMultiSelectProps {
     className?: string;
     disabled?: boolean;
     maxChipsPreview?: number;
+    /** Nomes de pessoas já selecionadas (ex.: valores salvos), para não exibir só o código. */
+    nomesIniciais?: Record<number, string>;
 }
 
 export default function PessoaInstituicaoAsyncMultiSelect({
@@ -52,6 +54,7 @@ export default function PessoaInstituicaoAsyncMultiSelect({
     className = "",
     disabled = false,
     maxChipsPreview = 2,
+    nomesIniciais,
 }: PessoaInstituicaoAsyncMultiSelectProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [searchInput, setSearchInput] = useState("");
@@ -63,6 +66,10 @@ export default function PessoaInstituicaoAsyncMultiSelect({
     const [loadingInitial, setLoadingInitial] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const [nomePorCodigo, setNomePorCodigo] = useState<Record<number, string>>({});
+
+    useEffect(() => {
+        if (nomesIniciais) setNomePorCodigo((prev) => ({ ...nomesIniciais, ...prev }));
+    }, [nomesIniciais]);
 
     const rootRef = useRef<HTMLDivElement>(null);
     const fetchGenRef = useRef(0);

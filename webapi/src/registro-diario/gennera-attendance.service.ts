@@ -5,6 +5,7 @@ import axios, { AxiosInstance } from 'axios';
 import Redis from 'ioredis';
 import { getRedisConnectionOptions } from '../common/redis/redis-connection';
 import { IniciarLancamentoGenneraDto } from './dto/registro-diario.dto';
+import { resolveExcludedPessoaCodigos } from './excecao-envio-frequencia.util';
 import {
   addUtcCalendarDays,
   parseIsoDateOnlyToUtcNoon,
@@ -109,8 +110,13 @@ export class GenneraAttendanceService {
       deletedAt: null,
     };
 
-    if (temCodigos) {
-      where.PESCodigo = { in: dto.pessoasCodigos };
+    // Exceções de envio de frequência valem também no lançamento manual.
+    const excluidos = await resolveExcludedPessoaCodigos(this.prisma, instituicaoCodigo);
+    if (temCodigos || excluidos.length > 0) {
+      where.PESCodigo = {
+        ...(temCodigos && { in: dto.pessoasCodigos }),
+        ...(excluidos.length > 0 && { notIn: excluidos }),
+      };
     }
 
     if (temMatricula) {

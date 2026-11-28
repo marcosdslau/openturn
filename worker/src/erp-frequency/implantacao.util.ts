@@ -10,6 +10,59 @@ import { ImplantacaoFiltro } from './erp-frequency.types';
  * provider). Retorna um array (possivelmente vazio) de PESCodigo quando a
  * implantação está ativa — array vazio = nenhum aluno liberado.
  */
+/**
+ * PESCodigo que nunca são enviados ao ERP: pessoas em PEXPessoaExcecaoFrequencia
+ * mais alunos com matrícula ativa nas turmas de CEXCursosExcecaoFrequencia.
+ * Espelho em webapi/src/registro-diario/excecao-envio-frequencia.util.ts (lançamento manual).
+ */
+export async function resolveExcludedPessoaCodigos(
+  prisma: PrismaClient,
+  instituicaoCodigo: number,
+): Promise<number[]> {
+  const [pessoas, turmas] = await Promise.all([
+    prisma.pEXPessoaExcecaoFrequencia.findMany({
+      where: { INSInstituicaoCodigo: instituicaoCodigo },
+      select: { PESCodigo: true },
+    }),
+    prisma.cEXCursosExcecaoFrequencia.findMany({
+      where: { INSInstituicaoCodigo: instituicaoCodigo },
+      select: { CEXCurso: true, CEXSerie: true, CEXTurma: true },
+    }),
+  ]);
+
+  const excluidos = new Set(pessoas.map((p) => p.PESCodigo));
+  if (turmas.length > 0) {
+    const matriculas = await prisma.mATMatricula.findMany({
+      where: {
+        INSInstituicaoCodigo: instituicaoCodigo,
+        MATAtivo: true,
+        OR: turmas.map((t) => ({ MATCurso: t.CEXCurso, MATSerie: t.CEXSerie, MATTurma: t.CEXTurma })),
+      },
+      select: { PESCodigo: true },
+      distinct: ['PESCodigo'],
+    });
+    for (const m of matriculas) excluidos.add(m.PESCodigo);
+  }
+  return [...excluidos];
+}
+
+/**
+ * Filtro Prisma de PESCodigo combinando a lista de liberados (implantação; null = sem
+ * restrição) com a de excluídos. Retorna {} quando não há nada a filtrar.
+ */
+export function pessoaCodigoWhere(
+  allowed: number[] | null,
+  excluidos: number[],
+): { PESCodigo?: { in?: number[]; notIn?: number[] } } {
+  if (allowed === null && excluidos.length === 0) return {};
+  return {
+    PESCodigo: {
+      ...(allowed !== null && { in: allowed }),
+      ...(excluidos.length > 0 && { notIn: excluidos }),
+    },
+  };
+}
+
 export async function resolveAllowedPessoaCodigos(
   prisma: PrismaClient,
   instituicaoCodigo: number,

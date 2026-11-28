@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { ErpFrequencyFactory } from './erp-frequency.factory';
 import { ImplantacaoFiltro } from './erp-frequency.types';
 import { workerLogLine } from '../worker-log';
+import { resolveExcludedPessoaCodigos } from './implantacao.util';
 
 export class ErpFrequencySyncOrchestrator {
   constructor(private readonly prisma: PrismaClient) {}
@@ -19,7 +20,9 @@ export class ErpFrequencySyncOrchestrator {
 
     const dataGoLive = inst?.INSDataGoLive ?? new Date();
 
-    let filtro: ImplantacaoFiltro = { ativo: false, combinacoes: [], dataGoLive };
+    const excluidos = await resolveExcludedPessoaCodigos(this.prisma, instituicaoCodigo);
+
+    let filtro: ImplantacaoFiltro = { ativo: false, combinacoes: [], dataGoLive, excluidos };
     if (inst?.INSImplantacao) {
       const rows = await this.prisma.cIMCursosImplantacao.findMany({
         where: { INSInstituicaoCodigo: instituicaoCodigo },
@@ -29,6 +32,7 @@ export class ErpFrequencySyncOrchestrator {
         ativo: true,
         combinacoes: rows.map((r) => ({ curso: r.CIMCurso, serie: r.CIMSerie, turma: r.CIMTurma })),
         dataGoLive,
+        excluidos,
       };
     }
 
@@ -38,7 +42,7 @@ export class ErpFrequencySyncOrchestrator {
     console.log(
       workerLogLine(
         `[FREQ_ERP_SYNC] inst=${instituicaoCodigo} erp=${erpConfig?.ERPSistema ?? 'none'} ` +
-          `implantacao=${filtro.ativo} turmas=${filtro.combinacoes.length} goLive=${dataGoLive.toISOString().slice(0, 10)} ` +
+          `implantacao=${filtro.ativo} turmas=${filtro.combinacoes.length} excecoes=${excluidos.length} goLive=${dataGoLive.toISOString().slice(0, 10)} ` +
           `enviados=${result.enviados} erros=${result.erros} ignorados=${result.ignorados}`,
       ),
     );

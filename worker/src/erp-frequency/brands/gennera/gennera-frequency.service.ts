@@ -5,7 +5,7 @@ import {
   ErpFrequencySendResult,
   ImplantacaoFiltro,
 } from '../../erp-frequency.types';
-import { resolveAllowedPessoaCodigos } from '../../implantacao.util';
+import { pessoaCodigoWhere, resolveAllowedPessoaCodigos } from '../../implantacao.util';
 import { workerLogLine } from '../../../worker-log';
 
 type ErpConfig = {
@@ -63,6 +63,8 @@ export class GenneraFrequencyService implements ErpFrequencyProvider {
       instituicaoCodigo,
       filtro,
     );
+    // Exceções de envio + implantação num único filtro de PESCodigo (presenças e faltas).
+    const pessoaWhere = pessoaCodigoWhere(allowedPessoaCodigos, filtro?.excluidos ?? []);
 
     const rpds = await this.prisma.rPDRegistrosDiarios.findMany({
       where: {
@@ -70,7 +72,7 @@ export class GenneraFrequencyService implements ErpFrequencyProvider {
         RPDStatus: { in: [RPDStatus.PENDENTE, RPDStatus.MANUAL, RPDStatus.ERRO] },
         RPDDataEntrada: { not: null },
         RPDDataSaida: { not: null },
-        ...(allowedPessoaCodigos !== null && { PESCodigo: { in: allowedPessoaCodigos } }),
+        ...pessoaWhere,
         ...(!filtro?.ativo && filtro?.dataGoLive && { RPDData: { gte: filtro.dataGoLive } }),
       },
       include: {
@@ -206,7 +208,7 @@ export class GenneraFrequencyService implements ErpFrequencyProvider {
         where: {
           INSInstituicaoCodigo: instituicaoCodigo,
           MATAtivo: true,
-          ...(allowedPessoaCodigos !== null && { PESCodigo: { in: allowedPessoaCodigos } }),
+          ...pessoaWhere,
         },
         select: {
           PESCodigo: true,

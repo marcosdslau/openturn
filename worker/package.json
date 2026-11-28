@@ -11,6 +11,7 @@
     "prisma:sync": "node -e \"require('fs').copyFileSync('../webapi/prisma/schema.prisma','prisma/schema.prisma')\" && npx prisma generate",
     "shared:sync": "node scripts/sync-shared.cjs",
     "test:aggregation": "ts-node src/registro-diario-aggregation.selftest.ts",
+    "test:excecao-frequencia": "ts-node src/erp-frequency/excecao-envio-frequencia.selftest.ts",
     "test:serial-wait-lock": "ts-node src/serial-wait-lock.selftest.ts",
     "service:install": "node scripts/windows-service.cjs install",
     "service:uninstall": "node scripts/windows-service.cjs uninstall"
